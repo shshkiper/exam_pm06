@@ -1,0 +1,90 @@
+services:
+  app:
+    build: .
+    image: notes-exam-app:1.0
+    container_name: exam_notes_api
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: '3306'
+      DB_USER: '${MYSQL_USER:-notes_user}'
+      DB_PASSWORD: '${MYSQL_PASSWORD:-notes_password}'
+      DB_NAME: '${MYSQL_DATABASE:-enterprise_db}'
+      DISPLAY: '${DISPLAY:-host.docker.internal:0.0}'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    ports:
+      - '8000:8000'
+    volumes:
+      - ./backups:/opt/notes/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - public_net
+      - private_net
+
+  db:
+    image: mysql:8.4
+    container_name: exam_notes_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: '${MYSQL_ROOT_PASSWORD:-root_password_change_me}'
+      MYSQL_DATABASE: '${MYSQL_DATABASE:-enterprise_db}'
+      MYSQL_USER: '${MYSQL_USER:-notes_user}'
+      MYSQL_PASSWORD: '${MYSQL_PASSWORD:-notes_password}'
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - '127.0.0.1:3307:3306'
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./sql:/docker-entrypoint-initdb.d:ro
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin --user=root --password=$$MYSQL_ROOT_PASSWORD ping --silent"]
+      interval: 4s
+      timeout: 3s
+      retries: 25
+      start_period: 15s
+    networks:
+      - private_net
+      - admin_net
+
+  # Автоматическое резервное копирование запускается вместе с проектом
+  backup:
+    image: mysql:8.4
+    container_name: exam_notes_backup
+    restart: unless-stopped
+    environment:
+      RUN_IN_CONTAINER: '1'
+      BACKUP_DB_HOST: db
+      BACKUP_DB_PORT: '3306'
+      BACKUP_DIR: /backups
+      BACKUP_INTERVAL_SECONDS: '86400'
+      BACKUP_RETENTION_DAYS: '14'
+      MYSQL_ROOT_PASSWORD: '${MYSQL_ROOT_PASSWORD:-root_password_change_me}'
+      MYSQL_DATABASE: '${MYSQL_DATABASE:-enterprise_db}'
+    volumes:
+      - ./backups:/backups
+      - ./scripts:/scripts:ro
+    entrypoint: ["/bin/bash", "/scripts/backup_db.sh", "--loop"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - private_net
+
+volumes:
+  mysql_data:
+    driver: local
+
+networks:
+  public_net:
+    driver: bridge
+  private_net:
+    driver: bridge
+    internal: true
+  admin_net:
+    driver: bridge
