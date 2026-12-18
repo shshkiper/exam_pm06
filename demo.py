@@ -10,7 +10,7 @@ DB_CONFIG = {
     'host': os.getenv('DB_HOST', '127.0.0.1'),
     'port': int(os.getenv('DB_PORT', '3307')),
     'user': os.getenv('DB_USER', 'notes_user'),
-    'password': os.getenv('DB_PASSWORD', 'notes_password'),
+    'password': os.getenv('DB_PASSWORD', 'NotesPass_Exam2027'),
     'database': os.getenv('DB_NAME', 'enterprise_db'),
     'charset': 'utf8mb4',
     'collation': 'utf8mb4_unicode_ci',
